@@ -15,8 +15,10 @@ valid bid wins, seat 1 wins ties, and the same orders are played twice with the 
 On 2,000 seeds that no tuning run used, Tide won 96.40% to 100.00% of its duels against each of
 ten reference bots that we wrote. We also played it on the sponsor's 20 published order tapes
 against [estimates of the sponsor's bots](#check-on-the-sponsors-20-tapes). It has not played the
-sponsor's own bots. All win rates here are our own measurements: make.fun only checks that bids are
-valid and repeatable.
+sponsor's own bots.
+
+Winning duels does not win the bounty. make.fun tests whether bids are valid and repeatable, and
+ranks the first entry that passes every test. The win rates here are our own offline strength checks.
 
 ## Run it
 
@@ -58,7 +60,7 @@ bid        = 3 * size + round(reserve + share * (room - reserve)), at least cost
 - **Sell what is left.** The unit price falls to zero at order 30, so Tide bids on every last order
   it can serve. The share rises to 11% by then, because rivals have often run out of capacity.
 
-Three examples with 24 units left: at order 1, size 1 and ceiling 28, Tide bids 6. At order 1, size
+Here are three examples with 24 units left. At order 1, size 1 and ceiling 28, Tide bids 6. At order 1, size
 5 and ceiling 28, it bids 26. At order 30, that second order gets a bid of 16.
 
 The seat does not change the bid. A tuned discount for seat 2 did no better on fresh
@@ -160,41 +162,45 @@ Tide loses to one of them, `cousin9`, with 43.30% wins and 51.60% losses.
 Tide loses to a rival that has read its code. `undercutter` runs Tide's own rule and bids one point
 less. `hunter` is the same formula with parameters searched to beat Tide. `nemesis` knows both
 capacities and Tide's next bid, and solves the exact best response by backward induction, so it
-shows about how bad things can get. We found no way around this: each time we retuned against an
+shows about how bad things can get. We found no way around this. Each time we retuned against an
 attacker, the next search found a new one, and these won between 75% and 91% of duels (draws
 counted as half).
 
 ## Check on the sponsor's 20 tapes
 
-The bounty's sponsor publishes the seeds `ba-bounty-0001` to `ba-bounty-0020` and public duels
-between its own reference bots. This optional check plays the shipped `decide()` on those 20 order
-tapes. It is separate from the contest's grading, and Tide's parameters were fixed before we had
-the tapes and have not changed since.
+The bounty's sponsor publishes its [rules and seed list](https://freigeist-bounties.167-235-18-238.sslip.io/api/bounties/1),
+free to read. The list holds 20 seeds, `ba-bounty-0001` to `ba-bounty-0020`. The sponsor also
+publishes duels between its own reference bots on them. This optional check plays the shipped
+`decide()` on those 20 order tapes. The contest's grading does not use it.
+
+The strategy and its parameters were frozen in commit `c9b9664`, before the agent that built Tide
+received these replays. Nothing was tuned on these tapes.
 
 **The opponents are estimates, not the sponsor's bots.** Their rules were fitted to public duels
 between the reference bots, including these 20, and are written out as `estimates` in
 [`src/bots.ts`](src/bots.ts).
 
 - `Marge` and `Taktik` make the recorded move at every moment we could compare where a valid bid
-  existed: 946 of 946 and 507 of 507 on the 20 tapes, and 278 of 278 and 387 of 387 in 12 other
-  duels that were not used for fitting. Playing the two against each other in our simulator gives
+  existed. That is 946 of 946 and 507 of 507 on the 20 tapes, and 278 of 278 and 387 of 387 in 12
+  other duels that were not used for fitting. Playing the two against each other in our simulator gives
   both published totals in all 20 duels. They may still differ in moments that no duel has shown.
 - `Zufall-fix proxy` is only a stand-in. The public duels show 205 passes in 1,370 moments with a
   valid bid, so the proxy passes 15% of the time and otherwise picks any valid bid with equal
   chance. Its random numbers are ours, not the sponsor's.
 
-Result, one two-leg duel per tape:
+Each opponent played one two-leg duel per tape. The last row pools all 60 duels.
 
 | Estimated opponent | Duels | W | D | L | Win rate | Tide mean | Opponent mean | Baseline win rate |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
 | Marge | 20 | 17 | 0 | 3 | 85.00% | 116.60 | 86.75 | 5.00% |
 | Taktik | 20 | 20 | 0 | 0 | 100.00% | 97.50 | 64.65 | 40.00% |
 | Zufall-fix proxy | 20 | 20 | 0 | 0 | 100.00% | 107.30 | 44.65 | 80.00% |
-| All three | 60 | 57 | | | 95.00% | | | 41.67% |
+| All three | 60 | 57 | 0 | 3 | 95.00% | 107.13 | 65.35 | 41.67% |
 
-As an unofficial strength check we wanted 55% wins against each estimate, and Tide clears it. Twenty
-duels is a small sample, so we also repeated the proxy with 100 random streams on the same tapes (it
-lost none of the 2,000 duels) and played all three estimates on the 2,000 generated holdout tapes:
+Our unofficial goal was to win 55% of duels against each estimate, and Tide did. Twenty duels is a
+small sample, so we ran two larger ones. On the same 20 tapes, with 100 different random streams for
+the proxy, Tide won all 2,000 duels. On the 2,000 generated holdout tapes, the results against the
+three estimates were as follows.
 
 | Estimated opponent | W | D | L | Win rate | Tide mean | Opponent mean | Baseline win rate |
 |---|--:|--:|--:|--:|--:|--:|--:|
@@ -247,7 +253,12 @@ done
 node src/reference-check.ts replays
 ```
 
-The 12 other duels are optional: pass their folder as a second argument. Their seeds are
+The check stops if a file is missing, holds another seed or other bots, or does not have two legs of
+the same 30 valid orders. It also replays the recorded bids and stops if a bid breaks the rules or
+the capacities or final scores do not add up. Other files in the folder are ignored.
+
+The 12 other duels are optional. To include them, pass their folder as a second argument; all 12 are
+then required and checked in the same way. Their seeds are
 `tide-holdout-01` to `tide-holdout-12`, with `botA=Taktik` and `botB=Sprint` for odd numbers or
 `botB=Marge` for even ones, saved as for example `tide-holdout-01-Taktik-Sprint.json`.
 
@@ -284,8 +295,8 @@ on seeds 50,001 to 50,500. The figures are strict win rates.
 ## Assumptions
 
 - Sizes 1 to 5 and ceilings 8 to 28 are drawn uniformly and independently. The brief gives only the
-  ranges. The sponsor's 20 tapes fit this: over their 600 orders the mean ceiling is between 17.7
-  and 18.0 for every size.
+  ranges. The sponsor's 20 tapes are consistent with this. Over their 600 orders, the mean ceiling is
+  between 17.7 and 18.0 for every size.
 - Profit is the winning bid minus 3 points a unit. Unused capacity is worth nothing.
 - Bots do not see each other's bids. Random bots draw fresh seeded numbers in each leg.
 
@@ -294,7 +305,8 @@ on seeds 50,001 to 50,500. The figures are strict win rates.
 `node --test` checks all 157,500 combinations of order, size, ceiling, capacity and seat for a valid
 bid or a pass. It also runs `main.ts` twice on 5,834 lines from another working directory and compares the bytes,
 and it covers the simulator's tie, capacity, profit, seat-swap and seed rules and the estimates'
-written rules. The tests do not need the replay files.
+written rules. Made-up replays with one fault each check that bad files are refused. The tests do not
+need the sponsor's files.
 
 ## License
 
