@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Our own opponents. None of them is, or claims to be, a sponsor's bot.
-import { ORDERS, UNIT_COST, type Bot, type Moment } from "./arena.ts";
+import { CAPACITY, ORDERS, UNIT_COST, isValid, rng, type Bot, type Moment } from "./arena.ts";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
@@ -37,3 +37,98 @@ export const references: { [name: string]: Bot } = {
   random: (m, { roll }) => shareBid(m, roll),
   lowRandom: (m, { roll }) => shareBid(m, roll * roll * 0.7),
 };
+
+/** Expected units an order sells when nobody serves it below `price` a unit above cost. */
+function demandAt(price: number) {
+  let units = 0;
+  for (let size = 1; size <= 5; size++) units += (size * clamp(29 - Math.ceil((UNIT_COST + price) * size), 0, 21)) / 105;
+  return units;
+}
+
+/** The unit price at which the orders left would just use up `units` of capacity. */
+function clearingPrice(units: number, orders: number) {
+  let price = 0;
+  while (orders * demandAt(price + 0.25) > units) price += 0.25;
+  return price;
+}
+
+/** Bids its reserve (cost + price per unit) plus a share of the room above it. */
+function priced(m: Moment, price: number, share: number) {
+  const reserve = (UNIT_COST + price) * m.size;
+  if (m.size > m.capacity || m.ceiling < reserve || m.ceiling <= UNIT_COST * m.size) return "pass";
+  return Math.max(UNIT_COST * m.size + 1, Math.floor(reserve + share * (m.ceiling - reserve)));
+}
+
+/** Knows the rival's true capacity: takes the ceiling whenever the rival cannot serve. */
+const seer = (share: number): Bot => (m, { rivalCapacity }) => {
+  if (rivalCapacity < m.size) return priced(m, clearingPrice(m.capacity, ordersLeft(m)) / 2, 1);
+  return priced(m, clearingPrice(m.capacity + rivalCapacity, ordersLeft(m)), share);
+};
+
+/** Stronger, price-aware play. The seers get information that Tide does not have. */
+export const experts: { [name: string]: Bot } = {
+  market: (m) => priced(m, clearingPrice(2 * m.capacity, ordersLeft(m)), 0.1),
+  marketGreedy: (m) => priced(m, clearingPrice(2 * m.capacity, ordersLeft(m)), 0.3),
+  loner: (m) => priced(m, clearingPrice(m.capacity, ordersLeft(m)), 0),
+  sniper: (m) => (m.size > 2 && m.capacity < 1.5 * ordersLeft(m) ? "pass" : priced(m, 1.5, 0.15)),
+  patient: (m) => priced(m, m.order <= 12 ? 4 : 1, m.order <= 12 ? 0.2 : 0.5),
+  seer: seer(0.1),
+  seerGreedy: seer(0.3),
+};
+
+/** Random shadow-price bots: one seeded parameter draw each. */
+export function cousins(seed: number, count: number): { [name: string]: Bot } {
+  const next = rng(seed);
+  const bots: { [name: string]: Bot } = {};
+  for (let i = 1; i <= count; i++) {
+    const [price, slope, share, late] = [1 + 3 * next(), 1.5 * next(), 0.5 * next(), next()];
+    bots[`cousin${i}`] = (m) => {
+      const load = (ordersLeft(m) * CAPACITY) / (ORDERS * Math.max(1, m.capacity));
+      return priced(m, price * Math.min(3, load) ** slope, share + late * 0.5 * (m.order / ORDERS) ** 2);
+    };
+  }
+  return bots;
+}
+
+/** Has read our source and bids one point less whenever that is still valid. */
+export const undercutter = (target: Bot): Bot => (m, extra) => {
+  const bid = target(m, extra);
+  return bid !== "pass" && isValid(bid - 1, m) ? bid - 1 : bid;
+};
+
+/**
+ * Exact best response to a known deterministic target, given the target's true capacity.
+ * Backward induction on (order, own capacity, target capacity) maximises the expected
+ * profit difference. It bounds how badly a bot can be punished by an all-knowing rival.
+ */
+export function nemesis(target: Bot): Bot {
+  const at = (order: number, mine: number, theirs: number) => (order * 25 + mine) * 25 + theirs;
+  const plans = [1, 2].map((seat) => {
+    const value = new Float64Array(at(ORDERS + 2, 0, 0));
+    const respond = (m: Moment, theirs: number): [number | "pass", number] => {
+      const next = m.order + 1;
+      const cost = UNIT_COST * m.size;
+      const rival = target({ ...m, capacity: theirs, seat: 3 - seat }, { roll: 0, rivalCapacity: m.capacity });
+      let best: [number | "pass", number] =
+        rival === "pass"
+          ? ["pass", value[at(next, m.capacity, theirs)]]
+          : ["pass", value[at(next, m.capacity, theirs - m.size)] - (rival - cost)];
+      const bid = rival === "pass" ? m.ceiling : seat === 1 ? rival : rival - 1;
+      if (isValid(bid, m)) {
+        const gain = bid - cost + value[at(next, m.capacity - m.size, theirs)];
+        if (gain > best[1]) best = [bid, gain];
+      }
+      return best;
+    };
+    for (let order = ORDERS; order >= 1; order--)
+      for (let capacity = 0; capacity <= CAPACITY; capacity++)
+        for (let theirs = 0; theirs <= CAPACITY; theirs++) {
+          let total = 0;
+          for (let size = 1; size <= 5; size++)
+            for (let ceiling = 8; ceiling <= 28; ceiling++) total += respond({ order, size, ceiling, capacity, seat }, theirs)[1];
+          value[at(order, capacity, theirs)] = total / 105;
+        }
+    return respond;
+  });
+  return (m, { rivalCapacity }) => plans[m.seat - 1](m, rivalCapacity)[0];
+}

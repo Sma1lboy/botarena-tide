@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // node src/bench.ts [first seed] [number of seeds]
 import { match, type Bot } from "./arena.ts";
-import { references } from "./bots.ts";
+import { cousins, experts, nemesis, references, undercutter } from "./bots.ts";
 import { decide } from "./strategy.ts";
 
 const from = Number(process.argv[2] ?? 1);
@@ -19,3 +19,6 @@ function table(title: string, bots: { [name: string]: Bot }) {
 }
 
 table("References", references);
+table("Experts", experts);
+table("Holdout cousins", cousins(2, 12));
+table("Has read our source", { undercutter: undercutter(decide), nemesis: nemesis(decide) });
