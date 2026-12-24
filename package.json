@@ -7,6 +7,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "test": "node --test",
-    "bench": "node src/bench.ts"
+    "bench": "node src/bench.ts",
+    "tune": "node src/tune.ts"
   }
 }
