@@ -47,8 +47,13 @@ test("a replay that is not the expected duel is refused", () => {
     [/out of range/, (d) => (d.legs[0].history[4].units = 6)],
     [/out of range/, (d) => (d.legs[1].history[4].ceiling = 7.5)],
     [/different orders/, (d) => (d.legs[1].history[29].ceiling = d.legs[0].history[29].ceiling === 28 ? 27 : 28)],
+    // A pass is a null bid, so this row stays playable if a missing bid is mistaken for a pass.
+    [/lacks/, (d) => Reflect.deleteProperty(d.legs[0].history.find((row) => row.seat1Bid === null)!, "seat1Bid")],
+    [/lacks/, (d) => Reflect.deleteProperty(d.legs[1].history[0], "seat2Bid")],
     [/invalid bid/, (d) => (d.legs[0].history[0].seat1Bid = 99)],
     [/capacity/, (d) => (d.legs[0].history[3].seat1CapAfter += 1)],
+    [/capacity/, (d) => (d.legs[0].history[29].seat1CapAfter += 1)],
+    [/capacity/, (d) => (d.legs[1].history[29].seat2CapAfter -= 1)],
     [/scores/, (d) => (d.scoreA += 1)],
   ];
   for (const [message, spoil] of faults) {
