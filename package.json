@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --test",
     "bench": "node src/bench.ts",
-    "tune": "node src/tune.ts"
+    "tune": "node src/tune.ts",
+    "reference-check": "node src/reference-check.ts"
   }
 }

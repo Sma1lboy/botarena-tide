@@ -66,8 +66,7 @@ export function playLeg(first: Bot, second: Bot, tape: Order[], rollSeed: number
 }
 
 /** Same tape twice with the seats swapped. Returns two-leg totals [a, b]. */
-export function duel(a: Bot, b: Bot, seed: number): [number, number] {
-  const tape = orderTape(seed);
+export function duel(a: Bot, b: Bot, seed: number, tape = orderTape(seed)): [number, number] {
   const [a1, b1] = playLeg(a, b, tape, Math.imul(seed, 0x85ebca6b) ^ 1);
   const [b2, a2] = playLeg(b, a, tape, Math.imul(seed, 0x85ebca6b) ^ 2);
   return [a1 + a2, b1 + b2];

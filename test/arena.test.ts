@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { duel, isValid, match, orderTape, playLeg, type Bot } from "../src/arena.ts";
-import { cousins, experts, nemesis, references, undercutter } from "../src/bots.ts";
+import { cousins, estimates, experts, nemesis, references, undercutter } from "../src/bots.ts";
 import { decide } from "../src/strategy.ts";
 
 const { floor, ceiling, random } = references;
@@ -51,7 +51,7 @@ test("swapping seats makes a duel of equals an exact draw", () => {
 });
 
 test("every opponent only makes valid bids", () => {
-  const bots = { ...references, ...experts, ...cousins(5, 10), undercutter: undercutter(decide), nemesis: nemesis(decide) };
+  const bots = { ...references, ...experts, ...estimates, ...cousins(5, 10), undercutter: undercutter(decide), nemesis: nemesis(decide) };
   for (const bot of Object.values(bots)) match(bot, random, 1, 50); // an invalid bid would throw
 });
 
@@ -66,4 +66,24 @@ test("the nemesis is the worst case: it beats Tide by more than any other bot", 
 
 test("Tide clears 55% wins against every reference bot", () => {
   for (const [name, bot] of Object.entries(references)) assert.ok(match(decide, bot, 1, 300).wins > 165, name);
+});
+
+test("the estimates follow their written rules, and the proxy passes about 15% of the time", () => {
+  const { Marge, Taktik, "Zufall-fix proxy": zufall } = estimates;
+  const extra = { roll: 0, rivalCapacity: 24 };
+  const at = (order: number, size: number, ceiling: number, capacity: number) => ({ order, size, ceiling, capacity, seat: 1 });
+  assert.equal(Marge(at(1, 4, 24, 24), extra), 21); // 12 + floor(12 * 0.78)
+  assert.equal(Marge(at(22, 4, 20, 24), extra), "pass"); // 2 a unit is below 2.2 up to order 22
+  assert.equal(Marge(at(23, 4, 20, 24), extra), 18);
+  assert.equal(Taktik(at(1, 4, 24, 24), extra), 18); // 12 + round(12 * (0.65 - 0.14 * 0.8))
+  assert.equal(Taktik(at(24, 4, 17, 9), extra), "pass"); // 1.25 a unit, pace 9 / 7
+  assert.equal(Taktik(at(24, 4, 17, 10), extra), 14); // pace 10 / 7 is above 1.35
+  const moves = Array.from({ length: 1000 }, (_, i) => zufall(at(1, 1, 28, 24), { ...extra, roll: i / 1000 }));
+  assert.equal(moves.filter((move) => move === "pass").length, 150);
+  assert.deepEqual([moves[150], moves[999]], [4, 28]);
+});
+
+test("a duel can be played on a given tape", () => {
+  assert.deepEqual(duel(decide, floor, 5, orderTape(5)), duel(decide, floor, 5));
+  assert.deepEqual(duel(floor, ceiling, 5, [{ size: 5, ceiling: 28 }]), [2, 0]);
 });

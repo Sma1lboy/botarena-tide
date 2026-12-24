@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Our own opponents. None of them is, or claims to be, a sponsor's bot.
+// Our own opponents. None of them is a sponsor's bot; `estimates` only approximate three of them.
 import { CAPACITY, ORDERS, UNIT_COST, isValid, rng, type Bot, type Moment } from "./arena.ts";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -132,3 +132,28 @@ export function nemesis(target: Bot): Bot {
   });
   return (m, { rivalCapacity }) => plans[m.seat - 1](m, rivalCapacity)[0];
 }
+
+/**
+ * Estimates of the sponsor's reference bots, fitted to public duels between those bots.
+ * They are NOT the sponsor's code, and may differ from it in moments nobody has observed.
+ * Used by src/reference-check.ts only: never for tuning.
+ */
+export const estimates: { [name: string]: Bot } = {
+  Marge: (m) => {
+    const room = m.ceiling - UNIT_COST * m.size;
+    if (m.size > m.capacity || room <= 0 || (m.order <= 22 && room / m.size < 2.2)) return "pass";
+    return UNIT_COST * m.size + Math.max(1, Math.floor(room * 0.78));
+  },
+  Taktik: (m) => {
+    const room = m.ceiling - UNIT_COST * m.size;
+    const pace = m.capacity / ordersLeft(m);
+    if (m.size > m.capacity || room <= 0 || (m.order <= 24 && room / m.size < 1.5 && pace < 1.35)) return "pass";
+    return UNIT_COST * m.size + clamp(Math.round(room * (0.65 - 0.14 * pace)), 1, room);
+  },
+  /** Only a proxy: 15% passes, else any valid bid with equal chance. Its rolls are ours. */
+  "Zufall-fix proxy": (m, { roll }) => {
+    const room = m.ceiling - UNIT_COST * m.size;
+    if (m.size > m.capacity || room <= 0 || roll < 0.15) return "pass";
+    return UNIT_COST * m.size + 1 + Math.floor(((roll - 0.15) / 0.85) * room);
+  },
+};
