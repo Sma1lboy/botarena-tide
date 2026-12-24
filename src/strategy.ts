@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { ORDERS, UNIT_COST, type Moment, type Move } from "./arena.ts";
 
-/** Found by src/tune.ts on development seeds only. */
+/** Chosen on development seeds only: README.md tells how, src/tune.ts holds the search. */
 export const tuned = {
   price: 1.95, // points a capacity unit is worth when one unit is left per order to come
   steep: 0.82, // how strongly that worth follows orders left / capacity left
